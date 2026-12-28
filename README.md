@@ -13,7 +13,7 @@ Then run `docker compose up -d`.
 ## 2. Install
 Needs [Rust](https://rustup.rs). On Windows also install the "Desktop development with C++" build tools.
 
-    git clone https://github.com/YOUR_NAME/wazuh-report
+    git clone https://github.com/cyborglzy/wazuh-report
     cd wazuh-report
     cargo install --path .
 
