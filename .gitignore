@@ -1,0 +1,4 @@
+/target
+wazuh-report.toml
+*.md
+!README.md

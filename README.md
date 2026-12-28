@@ -1,43 +1,27 @@
-# wazuh-siem-lab
+# wazuh-report
 
-Hands-on Wazuh SIEM lab for threat detection, custom rules and incident response.
+Read-only CLI that collects Wazuh 5.0 data into one Markdown file for AI-assisted fixing.
 
-> **Status:** work in progress. The first detection has not been verified yet.
+## 1. Open the indexer to this computer only
+In your Wazuh `docker-compose.yml`, under `wazuh.indexer`, add:
 
-## Architecture
+    ports:
+      - "127.0.0.1:9200:9200"
 
-```mermaid
-flowchart LR
-  T[Test machine] -->|failed SSH logins| A[Linux VM + Wazuh agent]
-  A -->|1514/tcp| M[Wazuh manager]
-  M --> I[Wazuh indexer]
-  I --> D[Wazuh dashboard]
-```
+Then run `docker compose up -d`.
 
-## Contents
+## 2. Install
+Needs [Rust](https://rustup.rs). On Windows also install the "Desktop development with C++" build tools.
 
-| Path | What it holds |
-|---|---|
-| [docs/setup.md](docs/setup.md) | Install steps |
-| [docs/troubleshooting.md](docs/troubleshooting.md) | Common errors |
-| [rules/](rules/) | Custom detection rules |
-| [configs/](configs/) | Sanitized config snippets |
-| [detections/](detections/) | One write-up per detection |
-| [screenshots/](screenshots/) | Evidence |
+    git clone https://github.com/YOUR_NAME/wazuh-report
+    cd wazuh-report
+    cargo install --path .
 
-## Detections
+## 3. Use
 
-| # | Detection | MITRE ATT&CK | Status |
-|---|---|---|---|
-| 01 | [SSH brute force](detections/01-ssh-bruteforce.md) | T1110 | Not verified |
+    wazuh-report init       # then edit wazuh-report.toml
+    wazuh-report check
+    wazuh-report collect
 
-## Roadmap
-
-- [ ] Verify SSH brute force detection
-- [ ] Add active response
-- [ ] Ingest AWS CloudTrail
-- [ ] Record setup video
-
-## Disclaimer
-
-Run the attack steps only against systems you own.
+The report holds sensitive data about your machines. Passwords and tokens are masked on a
+best-effort basis only, so read it before sharing it with an online AI.
