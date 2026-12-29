@@ -1,0 +1,15 @@
+# secrets and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+.env
+*.env
+client.keys
+internal_users.yml
+.aws/
+credentials
+# logs and local copies
+*.log
+wazuh-docker/
+.DS_Store

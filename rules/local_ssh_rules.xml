@@ -1,0 +1,12 @@
+<group name="local,sshd,">
+  <!-- Repeated SSH authentication failures from one source IP within 120 seconds -->
+  <rule id="100100" level="10" frequency="6" timeframe="120">
+    <if_matched_group>authentication_failed</if_matched_group>
+    <same_source_ip />
+    <description>SSH brute force: repeated failed logins from $(srcip)</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>authentication_failures,</group>
+  </rule>
+</group>
