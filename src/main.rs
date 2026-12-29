@@ -5,14 +5,13 @@ mod report;
 use client::{Res, Wazuh};
 use std::{env, fs, io::Write, time::{SystemTime, UNIX_EPOCH}};
 
-const HELP: &str = "wazuh-report <command> [options]
+const HELP: &str = "lzuh            help
+lzuh init       make config (lzuh.toml)
+lzuh check      test link
+lzuh collect    make report (wazuh_reports.md)
 
-  init      create wazuh-report.toml
-  check     test both connections
-  collect   write the report
-
-  -c <file>  config file (default wazuh-report.toml)
-  -o <file>  report file (default wazuh-report.md)";
+-o <file>       report name
+-c <file>       config file";
 
 fn new_private_file(path: &str, new_only: bool) -> Res<fs::File> {
     let mut o = fs::OpenOptions::new();
@@ -32,7 +31,7 @@ fn run() -> Res<()> {
             .and_then(|i| args.get(i + 1).cloned())
             .unwrap_or_else(|| default.into())
     };
-    let cfg_path = opt("-c", "wazuh-report.toml");
+    let cfg_path = opt("-c", "lzuh.toml");
     let command = args.first().map(String::as_str).unwrap_or("");
 
     if command == "init" {
@@ -45,7 +44,7 @@ fn run() -> Res<()> {
         return Ok(());
     }
 
-    let text = fs::read_to_string(&cfg_path).map_err(|e| format!("{cfg_path}: {e}. Run: wazuh-report init"))?;
+    let text = fs::read_to_string(&cfg_path).map_err(|e| format!("{cfg_path}: {e}. Run: lzuh init"))?;
     let cfg: config::Config = toml::from_str(&text).map_err(|e| format!("{cfg_path}: {}", e.message()))?;
     let mut w = Wazuh::new(&cfg)?;
     w.login().map_err(|e| format!("server API: {e}"))?;
@@ -54,7 +53,7 @@ fn run() -> Res<()> {
 
     if command == "collect" {
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let out = opt("-o", "wazuh-report.md");
+        let out = opt("-o", "wazuh_reports.md");
         let text = report::build(&w, stamp);
         new_private_file(&out, false)?.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
         println!("Report written to {out}");

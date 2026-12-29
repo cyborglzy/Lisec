@@ -1,4 +1,5 @@
 /target
+lzuh.toml
 wazuh-report.toml
 *.md
 !README.md
