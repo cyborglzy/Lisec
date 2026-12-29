@@ -1,4 +1,4 @@
-/* Masks secret values in place (same length, so no allocation). */
+/* Masks "password=abc" style secrets inside a text value (same length). */
 #include <ctype.h>
 #include <string.h>
 
@@ -10,18 +10,18 @@ static int match(const char *s, const char *key) {
 
 void redact(char *s) {
     static const char *keys[] = {"password", "passwd", "pwd", "secret", "token",
-                                 "api_key", "apikey", "authorization", "private_key"};
+                                 "api_key", "apikey", "authorization"};
     for (char *p = s; *p; p++) {
         for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
             if (!match(p, keys[i])) continue;
             char *v = p + strlen(keys[i]);
-            while (*v == '"' || *v == '\\' || *v == ' ') v++;
+            while (*v == '"' || *v == '\'' || *v == ' ') v++;
             if (*v != ':' && *v != '=') break;
             v++;
-            while (*v == '"' || *v == '\\' || *v == ' ') v++;
+            while (*v == '"' || *v == '\'' || *v == ' ') v++;
             if (match(v, "bearer ")) v += 7;
             if (match(v, "basic ")) v += 6;
-            while (*v && !strchr("\"\\ ,;&}\n", *v)) *v++ = '*';
+            while (*v && !strchr("\"' ,;&}\n", *v)) *v++ = '*';
             break;
         }
     }

@@ -8,12 +8,34 @@ extern "C" {
     fn redact(s: *mut std::os::raw::c_char);
 }
 
+/// Hides secrets without breaking the JSON.
+fn scrub(v: &mut Value, key: &str) {
+    let k = key.to_lowercase();
+    let secret = k == "key"
+        || ["password", "passwd", "secret", "token", "api_key", "apikey", "private_key"]
+            .iter().any(|w| k.ends_with(w));
+    match v {
+        Value::Object(m) => m.iter_mut().for_each(|(k, v)| scrub(v, k)),
+        Value::Array(a) => a.iter_mut().for_each(|v| scrub(v, key)),
+        Value::String(s) if secret => *s = "****".into(),
+        Value::String(s) => {
+            let raw = CString::new(s.replace('\0', "")).unwrap_or_default().into_raw();
+            // SAFETY: redact only overwrites bytes before the NUL with '*'.
+            *s = unsafe {
+                redact(raw);
+                CString::from_raw(raw).to_string_lossy().into_owned()
+            };
+        }
+        _ => {}
+    }
+}
+
 fn clean(v: &Value) -> String {
-    let raw = CString::new(v.to_string().replace('`', "'")).unwrap_or_default().into_raw();
-    // SAFETY: redact only overwrites bytes before the NUL with '*'.
-    unsafe {
-        redact(raw);
-        CString::from_raw(raw).to_string_lossy().into_owned()
+    let mut v = v.clone();
+    scrub(&mut v, "");
+    v.to_string().replace('`', "'")
+}
+
     }
 }
 
