@@ -1,4 +1,4 @@
-# lzuh
+# lzuh 1.0.1
 
 Turns Wazuh 5.0 data into one small report that an AI can read. Read-only.
 
