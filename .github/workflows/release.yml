@@ -1,0 +1,16 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - run: gh release create $env:GITHUB_REF_NAME target/release/lisec.exe target/release/lzuh.exe
+        env:
+          GH_TOKEN: ${{ github.token }}

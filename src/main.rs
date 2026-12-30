@@ -1,11 +1,6 @@
 //! lzuh: turns Wazuh data into one report an AI can read.
-mod client;
-mod collect;
-mod config;
-mod redact;
-mod report;
-mod setup;
 
+use lzuh::{client, collect, config, report, setup};
 use client::Res;
 use std::{env, path::PathBuf};
 

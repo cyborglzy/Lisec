@@ -1,4 +1,16 @@
-# lzuh 1.0.1
+# Lisec
+
+Desktop app for Windows: see your Wazuh vulnerabilities ranked by real-world risk, save AI-ready reports and copy fix prompts.
+
+Download `lisec.exe` from Releases, or build it:
+
+```sh
+cargo install --git https://github.com/cyborglzy/wazuh-siem-lab --bin lisec
+```
+
+To get exploit odds, Lisec sends your CVE numbers to FIRST (api.first.org).
+
+## Command line: lzuh 1.0.1
 
 One command that turns Wazuh 5.0 data into reports an AI can read. It only reads; it changes nothing in Wazuh.
 
