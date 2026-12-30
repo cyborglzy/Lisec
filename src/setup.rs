@@ -1,11 +1,7 @@
 //! Asks for the logins and checks that they work.
 use crate::client::{Res, Wazuh};
-use crate::config::{write_private, Config, Endpoint};
+use crate::config::{is_local, write_private, Config, Endpoint};
 use std::{io::Write, path::PathBuf};
-
-fn is_local(host: &str) -> bool {
-    matches!(host, "localhost" | "127.0.0.1" | "[::1]")
-}
 
 fn ask(label: &str, default: &str) -> Res<String> {
     print!("{label} [{default}]: ");
@@ -28,9 +24,9 @@ fn endpoint(name: &str, url: &str, user: &str) -> Res<Endpoint> {
 pub fn connect(cfg: &Config) -> Res<Wazuh<'_>> {
     let mut wazuh = Wazuh::new(cfg)?;
     wazuh.login()
-        .map_err(|e| format!("Wazuh API: {e}\nIs Wazuh running? Wrong password? Run: lzuh setup"))?;
+        .map_err(|e| format!("Wazuh API: {e}\nIs Wazuh running? Wrong password? Run: lisec-cli setup, or the Setup tab"))?;
     wazuh.ping_indexer().map_err(|e| {
-        format!("Wazuh indexer: {e}\nWrong password? Run: lzuh setup\nPort closed? Add \"127.0.0.1:9200:9200\" under wazuh.indexer ports.")
+        format!("Wazuh indexer: {e}\nWrong password? Run: lisec-cli setup, or the Setup tab\nPort closed? Add \"127.0.0.1:9200:9200\" under wazuh.indexer ports.")
     })?;
     Ok(wazuh)
 }
@@ -41,7 +37,7 @@ pub fn run(path: &PathBuf) -> Res<()> {
     let host = ask("Wazuh computer", "localhost")?;
     let cfg = Config {
         // Passwords must not go to another computer without a certificate check.
-        verify_tls: !is_local(&host),
+        verify_tls: !is_local(&format!("https://{host}")),
         max_docs: 5000,
         api: endpoint("Wazuh API", &format!("https://{host}:55000"), "wazuh-wui")?,
         indexer: endpoint("Wazuh indexer", &format!("https://{host}:9200"), "admin")?,

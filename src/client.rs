@@ -39,6 +39,10 @@ pub struct Docs {
 
 impl<'a> Wazuh<'a> {
     pub fn new(cfg: &'a Config) -> Res<Self> {
+        // Passwords are only ever sent over an encrypted connection.
+        if [&cfg.api, &cfg.indexer].iter().any(|e| !e.url.starts_with("https://")) {
+            return Err("Wazuh addresses must start with https://".into());
+        }
         let http = Client::builder()
             .danger_accept_invalid_certs(!cfg.verify_tls)
             .timeout(Duration::from_secs(60))

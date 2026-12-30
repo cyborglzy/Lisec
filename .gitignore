@@ -1,6 +1,6 @@
 /target
 *.toml
 !Cargo.toml
-/lzuh-report
+/lisec-report
 *.md
 !README.md

@@ -1,4 +1,4 @@
-//! Settings file in the user's home folder, so lzuh works from any directory.
+//! Settings file in the user's home folder, so Lisec works from any directory.
 use crate::client::Res;
 use serde::{Deserialize, Serialize};
 use std::{env, fs, io::Write, path::PathBuf};
@@ -22,7 +22,7 @@ pub struct Config {
 
 pub fn default_path() -> PathBuf {
     let home = env::var_os("USERPROFILE").or_else(|| env::var_os("HOME"));
-    PathBuf::from(home.unwrap_or_default()).join("lzuh.toml")
+    PathBuf::from(home.unwrap_or_default()).join("lisec.toml")
 }
 
 pub fn load(path: &PathBuf) -> Res<Config> {
@@ -39,4 +39,23 @@ pub fn write_private(path: &PathBuf, text: &str) -> Res<()> {
     options.open(path)
         .and_then(|mut f| f.write_all(text.as_bytes()))
         .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// True if an address stays on this computer.
+pub fn is_local(url: &str) -> bool {
+    let rest = url.trim_start_matches("https://");
+    let host = rest.split(['/', ':']).next().unwrap_or_default();
+    matches!(host, "localhost" | "127.0.0.1")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_local;
+
+    #[test]
+    fn only_this_computer_is_local() {
+        assert!(is_local("https://localhost:55000"));
+        assert!(!is_local("https://localhost.example.com:55000"));
+        assert!(!is_local("https://192.168.1.5:9200"));
+    }
 }
