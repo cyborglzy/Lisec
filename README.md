@@ -1,4 +1,4 @@
-# lzuh
+# lzuh 1.0.1
 
 One command that turns Wazuh 5.0 data into reports an AI can read. It only reads; it changes nothing in Wazuh.
 
