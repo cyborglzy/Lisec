@@ -1,4 +1,4 @@
-# Lisec
+# Lisec 1.0.1
 
 See the security problems Wazuh found on your computer, the most dangerous first, and get help from an AI to fix them. Lisec only reads; it changes nothing in Wazuh.
 
