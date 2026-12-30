@@ -47,6 +47,10 @@ impl<'a> Wazuh<'a> {
         Ok(Self { http, cfg, token: String::new() })
     }
 
+    pub fn max_docs(&self) -> usize {
+        self.cfg.max_docs
+    }
+
     pub fn login(&mut self) -> Res<()> {
         let a = &self.cfg.api;
         let r = self.http.post(url(a, "/security/user/authenticate?raw=true"))
@@ -71,9 +75,8 @@ impl<'a> Wazuh<'a> {
         send(self.http.get(url(i, "/")).basic_auth(&i.username, Some(&i.password))).map(|_| ())
     }
 
-    /// Reads up to max_docs records, newest first, using the scroll API.
-    pub fn search(&self, pattern: &str) -> Docs {
-        let max = self.cfg.max_docs;
+    /// Reads up to `max` records, newest first, using the scroll API.
+    pub fn search(&self, pattern: &str, max: usize) -> Docs {
         let mut d = Docs { total: 0, items: vec![], missing: false, error: None };
         let body = json!({
             "size": max.min(1000), "track_total_hits": true,

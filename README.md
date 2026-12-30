@@ -1,37 +1,40 @@
 # lzuh
 
-Turns Wazuh 5.0 data into one small report that an AI can read. Read-only.
+One command that turns Wazuh 5.0 data into reports an AI can read. It only reads; it changes nothing in Wazuh.
 
-## Setup
+## Before you start
 
-In Wazuh `docker-compose.yml`, under `wazuh.indexer`, add this and run `docker compose up -d`:
+In Wazuh's `docker-compose.yml`, under `wazuh.indexer`, add this, then run `docker compose up -d`:
 
 ```yaml
 ports:
   - "127.0.0.1:9200:9200"
 ```
 
-Install [Rust](https://rustup.rs) and a C compiler (Windows: "Desktop development with C++"). Then:
+## Install
+
+Needs [Rust](https://rustup.rs) and a C compiler (Windows: "Desktop development with C++").
 
 ```sh
-git clone https://github.com/cyborglzy/wazuh-siem-lab
-cd wazuh-siem-lab
-cargo install --path .
+cargo install --git https://github.com/cyborglzy/wazuh-siem-lab
 ```
 
 ## Use
 
 ```sh
-lzuh init      # make lzuh.toml, then add your passwords
-lzuh check     # test link
-lzuh collect   # make wazuh_reports.md
+lzuh
 ```
 
-| Flag | Does |
+The first run asks for your Wazuh logins. Every run writes three files to `lzuh-report/`:
+
+| File | For |
 |---|---|
-| `-o <file>` | report name |
-| `-c <file>` | config file |
+| `small.md` | chat AIs, up to 30 KB |
+| `medium.md` | longer chats, up to 150 KB |
+| `full.md` | AI tools that can search files |
 
-## Note
+`lzuh setup` changes your logins. `lzuh help` shows the commands.
 
-Never upload `lzuh.toml` or reports. Secret masking is not perfect, so check a report before sharing it.
+## Stay safe
+
+Your logins are stored in `lzuh.toml` in your home folder. Reports describe your computers. Never upload either to GitHub, and read a report before sharing it: secret masking is not perfect.

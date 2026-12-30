@@ -1,64 +1,56 @@
+//! lzuh: turns Wazuh data into one report an AI can read.
 mod client;
+mod collect;
 mod config;
+mod redact;
 mod report;
+mod setup;
 
-use client::{Res, Wazuh};
-use std::{env, fs, io::Write, time::{SystemTime, UNIX_EPOCH}};
+use client::Res;
+use std::{env, path::PathBuf};
 
-const HELP: &str = "lzuh            help
-lzuh init       make config (lzuh.toml)
-lzuh check      test link
-lzuh collect    make report (wazuh_reports.md)
+const HELP: &str = "lzuh         make the reports (first run also sets up)
+lzuh setup   change logins
+lzuh help    show this";
 
--o <file>       report name
--c <file>       config file";
+const FOLDER: &str = "lzuh-report";
 
-fn new_private_file(path: &str, new_only: bool) -> Res<fs::File> {
-    let mut o = fs::OpenOptions::new();
-    o.write(true).create(true).truncate(true).create_new(new_only);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        o.mode(0o600);
+fn reports() -> Res<()> {
+    let settings = config::default_path();
+    if !settings.exists() {
+        setup::run(&settings)?;
     }
-    o.open(path).map_err(|e| format!("{path}: {e}"))
+    let cfg = config::load(&settings)?;
+    let wazuh = setup::connect(&cfg)?;
+    println!("Collecting...");
+    let data = collect::run(&wazuh);
+
+    std::fs::create_dir_all(FOLDER).map_err(|e| format!("{FOLDER}: {e}"))?;
+    for size in report::Size::ALL {
+        let text = report::build(&data, size);
+        let path = PathBuf::from(FOLDER).join(size.file());
+        config::write_private(&path, &text)?;
+        println!("  {}  ({} KB)", path.display(), text.len().div_ceil(1000));
+    }
+    let gaps = data.gaps().len();
+    if gaps > 0 {
+        println!("Note: {gaps} data gap(s). They are listed at the top of each report.");
+    }
+    println!("Give an AI small.md first. Use medium.md or full.md if it can read more.");
+    Ok(())
 }
 
 fn run() -> Res<()> {
     let args: Vec<String> = env::args().skip(1).collect();
-    let opt = |flag: &str, default: &str| {
-        args.iter().position(|a| a == flag)
-            .and_then(|i| args.get(i + 1).cloned())
-            .unwrap_or_else(|| default.into())
-    };
-    let cfg_path = opt("-c", "lzuh.toml");
-    let command = args.first().map(String::as_str).unwrap_or("");
-
-    if command == "init" {
-        new_private_file(&cfg_path, true)?.write_all(config::EXAMPLE.as_bytes()).map_err(|e| e.to_string())?;
-        println!("Created {cfg_path}. Put your passwords in it.");
-        return Ok(());
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => reports(),
+        ["setup"] => setup::run(&config::default_path()),
+        ["help" | "-h" | "--help"] => {
+            println!("{HELP}");
+            Ok(())
+        }
+        _ => Err(format!("unknown command\n\n{HELP}")),
     }
-    if command != "check" && command != "collect" {
-        println!("{HELP}");
-        return Ok(());
-    }
-
-    let text = fs::read_to_string(&cfg_path).map_err(|e| format!("{cfg_path}: {e}. Run: lzuh init"))?;
-    let cfg: config::Config = toml::from_str(&text).map_err(|e| format!("{cfg_path}: {}", e.message()))?;
-    let mut w = Wazuh::new(&cfg)?;
-    w.login().map_err(|e| format!("server API: {e}"))?;
-    w.ping_indexer().map_err(|e| format!("indexer: {e}"))?;
-    println!("Connected to server API and indexer.");
-
-    if command == "collect" {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let out = opt("-o", "wazuh_reports.md");
-        let text = report::build(&w, stamp);
-        new_private_file(&out, false)?.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
-        println!("Report written to {out}");
-    }
-    Ok(())
 }
 
 fn main() {

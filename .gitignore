@@ -1,5 +1,6 @@
 /target
-lzuh.toml
-wazuh-report.toml
+*.toml
+!Cargo.toml
+/lzuh-report
 *.md
 !README.md

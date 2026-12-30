@@ -1,36 +1,42 @@
-use serde::Deserialize;
+//! Settings file in the user's home folder, so lzuh works from any directory.
+use crate::client::Res;
+use serde::{Deserialize, Serialize};
+use std::{env, fs, io::Write, path::PathBuf};
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Endpoint {
     pub url: String,
     pub username: String,
     pub password: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Config {
+    /// false accepts a self-signed certificate. Setup uses false only for this computer.
+    pub verify_tls: bool,
+    /// Newest alerts and logs to read. Vulnerabilities and checks are always read in full.
+    pub max_docs: usize,
     pub api: Endpoint,
     pub indexer: Endpoint,
-    #[serde(default)]
-    pub verify_tls: bool,
-    #[serde(default = "max_docs")]
-    pub max_docs: usize,
 }
 
-fn max_docs() -> usize { 5000 }
+pub fn default_path() -> PathBuf {
+    let home = env::var_os("USERPROFILE").or_else(|| env::var_os("HOME"));
+    PathBuf::from(home.unwrap_or_default()).join("lzuh.toml")
+}
 
-pub const EXAMPLE: &str = r#"# Keep this file private. It holds passwords.
-# false accepts self-signed certificates. Use only on localhost or a trusted network.
-verify_tls = false
-max_docs = 5000          # newest records read per data source
+pub fn load(path: &PathBuf) -> Res<Config> {
+    let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    toml::from_str(&text).map_err(|e| format!("{}: {}", path.display(), e.message()))
+}
 
-[api]                    # Wazuh server API
-url = "https://localhost:55000"
-username = "wazuh-wui"
-password = "CHANGE_ME"
-
-[indexer]                # Wazuh indexer
-url = "https://localhost:9200"
-username = "admin"
-password = "CHANGE_ME"
-"#;
+/// Writes a file that only the owner can read (on Unix).
+pub fn write_private(path: &PathBuf, text: &str) -> Res<()> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)
+        .and_then(|mut f| f.write_all(text.as_bytes()))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
