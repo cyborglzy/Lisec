@@ -1,4 +1,4 @@
-# Lisec
+# Lisec 1.0.1
 
 Desktop app for Windows: see your Wazuh vulnerabilities ranked by real-world risk, save AI-ready reports and copy fix prompts.
 
