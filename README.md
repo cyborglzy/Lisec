@@ -1,4 +1,4 @@
-# Lisec 1.0.1
+# Lisec 1.0.4
 
 Save what Wazuh found on your computer as reports an AI can read and help you fix. Lisec only reads; it changes nothing in Wazuh.
 
