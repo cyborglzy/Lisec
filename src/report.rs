@@ -1,8 +1,11 @@
 //! Builds the small, medium and full reports. Most urgent items come first.
-use crate::{collect::Data, redact};
+use crate::settings::write_private;
+use crate::wazuh::{client::Res, collect::Data};
+use crate::redact;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt::Write;
+use std::path::Path;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Size {
@@ -175,6 +178,12 @@ pub fn build(data: &Data, size: Size) -> String {
         }
     }
     trim(out, size.limit())
+}
+
+/// Writes all three reports into `folder`.
+pub fn save(data: &Data, folder: &Path) -> Res<()> {
+    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    Size::ALL.iter().try_for_each(|&size| write_private(&folder.join(size.file()), &build(data, size)))
 }
 
 /// Cuts at a line end. Later sections are the least urgent, so they go first.

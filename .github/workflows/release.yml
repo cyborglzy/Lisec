@@ -11,6 +11,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo test --locked
       - run: cargo build --release --locked
-      - run: gh release create $env:GITHUB_REF_NAME target/release/lisec.exe target/release/lisec-cli.exe
+      - run: gh release create $env:GITHUB_REF_NAME target/release/lisec.exe
         env:
           GH_TOKEN: ${{ github.token }}
