@@ -1,8 +1,14 @@
-# Lisec 1.0.4
+# Lisec 1.0.1
 
 Save what Wazuh found on your computer as reports an AI can read and help you fix. Lisec only reads; it changes nothing in Wazuh.
 
-## You need
+## Supported
+
+- **Wazuh 5.0:** full reports, including vulnerabilities and configuration checks.
+- **Elastic Security:** alerts only.
+- **Splunk:** results of your search from the last 7 days.
+
+## You need (for Wazuh)
 
 - Windows with [Docker Desktop](https://www.docker.com/products/docker-desktop/) running Wazuh 5.0
 - A Wazuh agent installed on the computer you want to check

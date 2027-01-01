@@ -1,7 +1,7 @@
 //! The window: a setup screen, then a reports screen.
-use crate::settings::{self, Config, Endpoint};
+use crate::settings::{self, Config, Endpoint, Siem};
 use crate::wazuh::{client::Res, collect};
-use crate::{report, theme};
+use crate::{report, siem, theme};
 use eframe::egui::{self, RichText};
 use std::sync::mpsc::{channel, Receiver};
 
@@ -14,19 +14,43 @@ enum Screen {
 /// Tests the logins and keeps them only if they work.
 fn test_and_save(text: &str) -> Res<String> {
     let cfg: Config = toml::from_str(text).map_err(|e| e.to_string())?;
-    settings::connect(&cfg)?;
+    if cfg.siem == Siem::Wazuh {
+        settings::connect(&cfg)?;
+    } else {
+        siem::alerts(&cfg, 1)?;
+    }
     settings::write_private(&settings::default_path(), text)?;
-    Ok("Connected to Wazuh.".into())
+    Ok(format!("Connected to {}.", cfg.siem.name()))
 }
 
 fn make_reports() -> Res<String> {
     let cfg = settings::load(&settings::default_path())?;
-    let data = collect::run(&settings::connect(&cfg)?);
     let folder = settings::default_path().with_file_name("lisec-report");
-    report::save(&data, &folder)?;
-    let gaps = data.gaps().len();
-    let note = if gaps > 0 { format!("\n{gaps} item(s) could not be checked. Each report lists them.") } else { String::new() };
-    Ok(format!("Saved to {}{note}", folder.display()))
+    if cfg.siem == Siem::Wazuh {
+        let data = collect::run(&settings::connect(&cfg)?);
+        report::save(&data, &folder)?;
+        let gaps = data.gaps().len();
+        let note = if gaps > 0 { format!("\n{gaps} item(s) could not be checked. Each report lists them.") } else { String::new() };
+        return Ok(format!("Saved to {}{note}", folder.display()));
+    }
+    let docs = siem::alerts(&cfg, cfg.max_docs)?;
+    report::save_alerts(cfg.siem.name(), &docs, cfg.max_docs, &folder)?;
+    Ok(format!("Saved to {}\n{} records read.", folder.display(), docs.items.len()))
+}
+
+fn login_card(ui: &mut egui::Ui, name: &str, e: &mut Endpoint) {
+    theme::card(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(RichText::new(name).strong());
+        egui::Grid::new(name).num_columns(2).min_col_width(80.0).spacing([12.0, 10.0]).show(ui, |ui| {
+            for (label, value, hidden) in [("Address", &mut e.url, false), ("Username", &mut e.username, false), ("Password", &mut e.password, true)] {
+                ui.label(label);
+                let field = egui::TextEdit::singleline(value).password(hidden).margin(egui::vec2(8.0, 5.0));
+                ui.add(field.desired_width(ui.available_width()));
+                ui.end_row();
+            }
+        });
+    });
 }
 
 pub struct App {
@@ -39,16 +63,9 @@ pub struct App {
 
 impl App {
     pub fn new() -> Self {
-        let endpoint = |url: &str, user: &str| Endpoint { url: url.into(), username: user.into(), password: String::new() };
         let saved = settings::load(&settings::default_path());
         let screen = if saved.is_ok() { Screen::Reports } else { Screen::Setup };
-        let form = saved.unwrap_or_else(|_| Config {
-            verify_tls: false,
-            max_docs: 5000,
-            api: endpoint("https://localhost:55000", "wazuh-wui"),
-            indexer: endpoint("https://localhost:9200", "admin"),
-        });
-        Self { screen, form, status: String::new(), busy: None }
+        Self { screen, form: saved.unwrap_or_default(), status: String::new(), busy: None }
     }
 
     /// Runs slow work in the background so the window never freezes.
@@ -64,25 +81,28 @@ impl App {
     }
 
     fn setup_screen(&mut self, ui: &mut egui::Ui) {
-        for (name, e) in [("Server API", &mut self.form.api), ("Indexer", &mut self.form.indexer)] {
-            theme::card(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(RichText::new(name).strong());
-                egui::Grid::new(name).num_columns(2).min_col_width(80.0).spacing([12.0, 10.0]).show(ui, |ui| {
-                    for (label, value, hidden) in [("Address", &mut e.url, false), ("Username", &mut e.username, false), ("Password", &mut e.password, true)] {
-                        ui.label(label);
-                        let field = egui::TextEdit::singleline(value).password(hidden).margin(egui::vec2(8.0, 5.0));
-                        ui.add(field.desired_width(ui.available_width()));
-                        ui.end_row();
-                    }
-                });
-            });
+        ui.horizontal(|ui| {
+            for kind in Siem::ALL {
+                ui.selectable_value(&mut self.form.siem, kind, RichText::new(kind.name()).size(15.0));
+            }
+        });
+        match self.form.siem {
+            Siem::Wazuh => {
+                login_card(ui, "Server API", &mut self.form.api);
+                login_card(ui, "Indexer", &mut self.form.indexer);
+            }
+            Siem::Elastic => login_card(ui, "Elasticsearch", &mut self.form.elastic),
+            Siem::Splunk => {
+                login_card(ui, "Splunk management", &mut self.form.splunk);
+                ui.label("Search (last 7 days)");
+                ui.add(egui::TextEdit::singleline(&mut self.form.splunk_search).desired_width(f32::INFINITY));
+            }
         }
         ui.add_space(6.0);
         let idle = self.busy.is_none();
         if theme::wide_button(ui, idle, "Connect", true) {
             // Self-signed certificates are accepted only on this computer.
-            self.form.verify_tls = ![&self.form.api.url, &self.form.indexer.url].iter().all(|u| settings::is_local(u));
+            self.form.verify_tls = !self.form.addresses().into_iter().all(settings::is_local);
             match toml::to_string(&self.form) {
                 Ok(text) => self.start(ui.ctx(), "Connecting...", Screen::Reports, move || test_and_save(&text)),
                 Err(e) => self.status = e.to_string(),
@@ -99,13 +119,13 @@ impl App {
         theme::card(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.vertical_centered(|ui| {
-                ui.label("Save what Wazuh found, ready for an AI.");
+                ui.label(format!("Save what {} found, ready for an AI.", self.form.siem.name()));
                 ui.weak("Small, medium and full");
             });
             ui.add_space(10.0);
             let idle = self.busy.is_none();
             if theme::wide_button(ui, idle, "Make reports", true) {
-                self.start(ui.ctx(), "Reading Wazuh...", Screen::Reports, make_reports);
+                self.start(ui.ctx(), "Reading...", Screen::Reports, make_reports);
             }
             if theme::wide_button(ui, idle, "Change setup", false) {
                 self.screen = Screen::Setup;
@@ -131,7 +151,7 @@ impl eframe::App for App {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.heading(match self.screen {
-                        Screen::Setup => "Connect to Wazuh",
+                        Screen::Setup => "Connect a SIEM",
                         Screen::Reports => "Reports",
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), theme::switch);
@@ -148,5 +168,6 @@ impl eframe::App for App {
                 ui.vertical_centered(|ui| ui.label(&self.status));
             });
         });
+        theme::fade(ctx);
     }
 }

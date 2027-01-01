@@ -62,17 +62,17 @@ pub fn switch(ui: &mut egui::Ui) {
     let centre = area.center();
     let colour = if response.hovered() { ACCENT } else { ui.visuals().text_color() };
     let painter = ui.painter();
-    if dark {
-        painter.circle_filled(centre, 6.0, colour);
-        for ray in 0..8_u8 {
-            let turn = f32::from(ray) * std::f32::consts::TAU / 8.0_f32;
-            let way = egui::vec2(turn.cos(), turn.sin());
-            painter.line_segment([centre + way * 9.0, centre + way * 13.0], egui::Stroke::new(2.0_f32, colour));
-        }
-    } else {
-        // A crescent: a full circle with part covered by the page colour.
-        painter.circle_filled(centre, 10.0, colour);
-        painter.circle_filled(centre + egui::vec2(5.0, -4.0), 8.5, ui.visuals().panel_fill);
+    // 0 is the moon, 1 is the sun; the icon morphs between them.
+    let sun = ui.ctx().animate_bool_with_time(egui::Id::new("sun"), dark, 0.35);
+    painter.circle_filled(centre, 10.0 - 4.0 * sun, colour);
+    if sun < 1.0 {
+        let offset = egui::vec2(5.0, -4.0) + egui::vec2(10.0, -8.0) * sun;
+        painter.circle_filled(centre + offset, 8.5, ui.visuals().panel_fill);
+    }
+    for ray in 0..8_u8 {
+        let turn = f32::from(ray) * std::f32::consts::TAU / 8.0_f32 + sun;
+        let way = egui::vec2(turn.cos(), turn.sin());
+        painter.line_segment([centre + way * 9.0, centre + way * (9.0 + 4.0 * sun)], egui::Stroke::new(2.0 * sun, colour));
     }
     let hint = if dark { "Light mode" } else { "Dark mode" };
     if response.on_hover_text(hint).clicked() {
@@ -81,6 +81,10 @@ pub fn switch(ui: &mut egui::Ui) {
 }
 
 fn toggle(ctx: &egui::Context) {
+    // Remember the old page colour so it can fade away over the new one.
+    let old = ctx.style().visuals.panel_fill;
+    let now = ctx.input(|i| i.time);
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("fade"), (old, now)));
     let (next, name) = match ctx.theme() {
         Theme::Dark => (Theme::Light, "light"),
         Theme::Light => (Theme::Dark, "dark"),
@@ -112,4 +116,15 @@ pub fn wide_button(ui: &mut egui::Ui, enabled: bool, text: &str, main: bool) -> 
         button = button.fill(ACCENT);
     }
     ui.add_enabled(enabled, button).clicked()
+}
+
+/// Draws the fading old colour after a theme change.
+pub fn fade(ctx: &egui::Context) {
+    let Some((old, start)) = ctx.data(|d| d.get_temp::<(Color32, f64)>(egui::Id::new("fade"))) else { return };
+    let left = 1.0 - (ctx.input(|i| i.time) - start) as f32 / 0.35_f32;
+    if left > 0.0 {
+        let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::new("fade"));
+        ctx.layer_painter(layer).rect_filled(ctx.screen_rect(), 0.0, old.gamma_multiply(left));
+        ctx.request_repaint();
+    }
 }

@@ -5,6 +5,7 @@ mod app;
 mod redact;
 mod report;
 mod settings;
+mod siem;
 mod theme;
 mod wazuh;
 

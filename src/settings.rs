@@ -1,4 +1,4 @@
-//! The saved Wazuh logins (in the home folder) and private file writing.
+//! The saved SIEM logins (in the home folder) and private file writing.
 use crate::wazuh::client::{Res, Wazuh};
 use serde::{Deserialize, Serialize};
 use std::{env, fs, io::Write, path::PathBuf};
@@ -10,14 +10,66 @@ pub struct Endpoint {
     pub password: String,
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Default)]
+pub enum Siem {
+    #[default]
+    Wazuh,
+    Elastic,
+    Splunk,
+}
+
+impl Siem {
+    pub const ALL: [Siem; 3] = [Siem::Wazuh, Siem::Elastic, Siem::Splunk];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Siem::Wazuh => "Wazuh",
+            Siem::Elastic => "Elastic",
+            Siem::Splunk => "Splunk",
+        }
+    }
+}
+
+fn endpoint(url: &str, username: &str) -> Endpoint {
+    Endpoint { url: url.into(), username: username.into(), password: String::new() }
+}
+
+fn elastic() -> Endpoint { endpoint("https://localhost:9200", "elastic") }
+fn splunk() -> Endpoint { endpoint("https://localhost:8089", "admin") }
+fn splunk_search() -> String { "index=main (error OR failed OR denied)".into() }
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            siem: Siem::Wazuh,
+            verify_tls: false,
+            max_docs: 5000,
+            splunk_search: splunk_search(),
+            api: endpoint("https://localhost:55000", "wazuh-wui"),
+            indexer: endpoint("https://localhost:9200", "admin"),
+            elastic: elastic(),
+            splunk: splunk(),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct Config {
+    /// Which product the reports come from.
+    #[serde(default)]
+    pub siem: Siem,
     /// false accepts a self-signed certificate. Setup uses false only for this computer.
     pub verify_tls: bool,
     /// Newest alerts and logs to read. Vulnerabilities and checks are always read in full.
     pub max_docs: usize,
+    #[serde(default = "splunk_search")]
+    pub splunk_search: String,
     pub api: Endpoint,
     pub indexer: Endpoint,
+    #[serde(default = "elastic")]
+    pub elastic: Endpoint,
+    #[serde(default = "splunk")]
+    pub splunk: Endpoint,
 }
 
 pub fn default_path() -> PathBuf {
@@ -39,6 +91,17 @@ pub fn write_private(path: &PathBuf, text: &str) -> Res<()> {
     options.open(path)
         .and_then(|mut f| f.write_all(text.as_bytes()))
         .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+impl Config {
+    /// The addresses the chosen product uses.
+    pub fn addresses(&self) -> Vec<&str> {
+        match self.siem {
+            Siem::Wazuh => vec![&self.api.url, &self.indexer.url],
+            Siem::Elastic => vec![&self.elastic.url],
+            Siem::Splunk => vec![&self.splunk.url],
+        }
+    }
 }
 
 /// True if an address stays on this computer.
